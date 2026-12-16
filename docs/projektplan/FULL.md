@@ -49,7 +49,9 @@ All decided on 2026-12-16.
 | Platform for 1.0 | Kubernetes with the official GitLab Helm chart, Community and Enterprise Edition |
 | Default backup interval | 15 minutes, configurable |
 | Acceptance numbers | As written in the tickets. If measurements show that one is unrealistic, it is raised and decided, not changed silently |
-| CI and dependency automation | **Not decided.** Nothing runs on GitHub until the maintainer approves it. Where a ticket says CI, it means a check that can be run locally |
+| CI | Modelled on valkey-operator, on our own runners only. Every check is a `make` target and also runs locally. Further automation, such as dependency updates, needs the maintainer's approval |
+| Versions | Only 0.x until 1.0, also for breaking changes. A new major version is released only after the maintainer's explicit approval |
+| Compatibility before 1.0 | None. We assume that nobody uses hit yet, so there are no migrations and no deprecated settings |
 | Interface to GitLab | hit looks like one ordinary Gitaly. GitLab needs no change but address and token |
 | Gitaly's hook RPCs | Rejected for clients. Only Gitaly's own `gitaly-hooks` uses them, over a local socket |
 | Licence | Apache-2.0 for hit. Code from `ee/` and from GitLab's Gitway proxy is off limits |
@@ -646,7 +648,7 @@ requires a storage named `default`, so a migrated installation keeps its old Git
 
 - [ ] `SECURITY_ARCHITECTURE.md`: trust boundaries, tokens, permissions, remaining risks
 - [ ] Review: token rotation without interruption, TLS defaults, untrusted repository paths, log contents
-- [ ] Dependency and image scanning in CI
+- [x] Dependency and image scanning in CI
 
 **Done when** no critical or high finding is open.
 
