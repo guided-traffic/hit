@@ -1,9 +1,13 @@
 VERSION ?= $(shell git describe --tags --always --dirty)
 IMAGE   ?= hit:$(VERSION)
 
+# renovate: datasource=go depName=github.com/golangci/golangci-lint/v2
 GOLANGCI_LINT_VERSION := v2.16.0
+# renovate: datasource=go depName=golang.org/x/vuln
 GOVULNCHECK_VERSION   := v1.11.0
+# renovate: datasource=go depName=github.com/zricethezav/gitleaks/v8
 GITLEAKS_VERSION      := v8.30.1
+# renovate: datasource=go depName=github.com/rhysd/actionlint
 ACTIONLINT_VERSION    := v1.7.12
 
 TRIVY_IMAGE  := ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36

@@ -1,17 +1,18 @@
 name: Test and Release
 
-# No pull_request trigger: hit is public, and these runners are our own.
+# No pull_request trigger: hit is public, and these runners are our own. Renovate's pull requests are
+# checked through their branch, which outsiders cannot push to.
 on:
   push:
-    branches: [main]
+    branches: [main, "renovate/**"]
   workflow_dispatch:
 
 permissions: {}
 
-# Runs are never cancelled, so a release is never cut off halfway.
+# Runs on main are never cancelled, so a release is never cut off halfway.
 concurrency:
-  group: ${{ github.workflow }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
@@ -95,7 +96,7 @@ jobs:
   release:
     name: Release
     needs: [check, test, release-check]
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: self-hosted
     timeout-minutes: 15
     permissions:

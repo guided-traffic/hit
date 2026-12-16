@@ -1,0 +1,96 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":semanticCommits",
+    "customManagers:makefileVersions"
+  ],
+  "description": [
+    "Runs daily, opens normal updates on Mondays and security updates at any time.",
+    "minimumReleaseAge keeps hijacked releases out, they are usually found within days. Registries without timestamps are let through, otherwise their updates would wait forever.",
+    "npm 12 cannot install semantic-release's bundled dependencies by default."
+  ],
+  "timezone": "Europe/Berlin",
+  "schedule": ["on monday"],
+  "labels": ["dependencies"],
+  "minimumReleaseAge": "7 days",
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
+  "osvVulnerabilityAlerts": true,
+  "platformAutomerge": false,
+  "automergeStrategy": "squash",
+  "prHourlyLimit": 0,
+  "constraints": { "npm": "^11" },
+  "postUpdateOptions": ["gomodTidy"],
+  "semanticCommitType": "chore",
+  "customManagers": [
+    {
+      "description": "Images in the Makefile",
+      "customType": "regex",
+      "managerFilePatterns": ["/^Makefile$/"],
+      "matchStrings": ["_IMAGE\\s*:=\\s*(?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "description": "Renovate itself",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/renovate\\.yml$/"],
+      "matchStrings": ["renovate-version: (?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"],
+      "depNameTemplate": "ghcr.io/renovatebot/renovate",
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Merge everything but major versions once all checks are green",
+      "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+      "automerge": true
+    },
+    {
+      "description": "Tools that are not part of the image: one pull request, no release",
+      "matchManagers": ["github-actions", "custom.regex", "npm", "nvm"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+      "groupName": "tools"
+    },
+    {
+      "description": "Part of the image: an update is a patch release",
+      "matchManagers": ["gomod", "dockerfile"],
+      "semanticCommitType": "fix"
+    },
+    {
+      "matchManagers": ["gomod"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "Go modules"
+    },
+    {
+      "description": "Off by default, but many security fixes arrive in indirect modules",
+      "matchManagers": ["gomod"],
+      "matchDepTypes": ["indirect"],
+      "enabled": true
+    },
+    {
+      "description": "A major version of an indirect module needs a new import path, which only its importer can change",
+      "matchManagers": ["gomod"],
+      "matchDepTypes": ["indirect"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "description": "The npm limit above is deliberate",
+      "matchManagers": ["renovate-config"],
+      "enabled": false
+    },
+    {
+      "description": "Go itself, at once: security fixes of the standard library would block every release",
+      "matchPackageNames": ["go", "mirror.gcr.io/library/golang"],
+      "groupName": "Go",
+      "minimumReleaseAge": null,
+      "schedule": ["at any time"]
+    },
+    {
+      "description": "A new Gitaly version follows the supported GitLab versions and is reviewed by hand",
+      "matchPackageNames": ["gitlab.com/gitlab-org/gitaly/**"],
+      "groupName": "Gitaly",
+      "automerge": false
+    }
+  ]
+}

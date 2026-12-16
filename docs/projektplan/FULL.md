@@ -49,7 +49,8 @@ All decided on 2026-12-16.
 | Platform for 1.0 | Kubernetes with the official GitLab Helm chart, Community and Enterprise Edition |
 | Default backup interval | 15 minutes, configurable |
 | Acceptance numbers | As written in the tickets. If measurements show that one is unrealistic, it is raised and decided, not changed silently |
-| CI | Modelled on valkey-operator, on our own runners only. Every check is a `make` target and also runs locally. Further automation, such as dependency updates, needs the maintainer's approval |
+| CI | Modelled on valkey-operator, on our own runners only. Every check is a `make` target and also runs locally. Further automation needs the maintainer's approval |
+| Dependency updates | Renovate, on our own runners. Merges by itself when all checks are green, except major versions and Gitaly. Normal updates wait 7 days after their release, security updates do not |
 | Versions | Only 0.x until 1.0, also for breaking changes. A new major version is released only after the maintainer's explicit approval |
 | Compatibility before 1.0 | None. We assume that nobody uses hit yet, so there are no migrations and no deprecated settings |
 | Interface to GitLab | hit looks like one ordinary Gitaly. GitLab needs no change but address and token |
