@@ -50,6 +50,8 @@ All decided on 2026-12-16.
 | Default backup interval | 15 minutes, configurable |
 | Acceptance numbers | As written in the tickets. If measurements show that one is unrealistic, it is raised and decided, not changed silently |
 | CI and dependency automation | **Not decided.** Nothing runs on GitHub until the maintainer approves it. Where a ticket says CI, it means a check that can be run locally |
+| Interface to GitLab | hit looks like one ordinary Gitaly. GitLab needs no change but address and token |
+| Gitaly's hook RPCs | Rejected for clients. Only Gitaly's own `gitaly-hooks` uses them, over a local socket |
 | Licence | Apache-2.0 for hit. Code from `ee/` and from GitLab's Gitway proxy is off limits |
 
 ## Architecture in brief
@@ -99,7 +101,8 @@ Checked in the source on 2026-12-16, unless marked otherwise.
 | With one current secondary, Praefect lets the primary commit alone | [`registerTransaction`][coord], 19.7.0-rc3 | hit always requires 2 copies |
 | Praefect 19.x journals pending writes and recovers them at startup | [`recovery.go`][recovery], 19.7.0-rc3 | Praefect got better. HIT-109 measures what is left |
 | The `preparing` vote phase prevents lock deadlocks between copies. It needs the hook phase from Git 2.54 | [`serialized_writes.md`][serialized] | hit uses it. Present in 19.5.11, 19.6.4 and 19.7.0 |
-| Post-receive waits for a `SignalPostReceiveReady` call from the coordinator | `proto/hook.proto`, 19.5 to 19.7 | hit must send it (HIT-306) |
+| Only the copy marked as primary runs hooks and reports a push to GitLab. Without transaction metadata, every copy considers itself primary | `internal/gitaly/hook/transactions.go` | hit never sends a write to several copies without it (HIT-302) |
+| The primary can wait for `SignalPostReceiveReady` before it reports. The feature flag for this is off by default | `ff_praefect_post_receive_signal.go`, 19.5 to 19.7 | hit turns the flag on itself (HIT-306) |
 | `CalculateChecksum` covers refs and `HEAD` only, not hooks or config | `calculate_checksum.go` | Verification needs more than this RPC (HIT-404) |
 | `ReplicateRepository` copies refs, objects, custom hooks and config, and refuses equal storage names | `replicate.go` | Each node needs its own storage name, hit rewrites it |
 | `CreateObjectPool` and `DeleteObjectPool` take no part in voting | `coordinator.go` | Forks need their own handling (HIT-305) |
@@ -155,32 +158,24 @@ Set up a repository that builds, tests and ships an image.
 
 **Done when** all targets pass locally and the image starts and reports its version.
 
-### HIT-002 Pin and import upstream code
+### HIT-002 Pin upstream code
 
 Use Gitaly's public Go packages (`proxy`, `client`, `auth`, `streamio`, protobuf bindings) as a normal
-dependency. The packages under `internal/` cannot be imported and are copied: `backchannel`,
-`sidechannel`, `protoregistry`, `transactions`, `txinfo`, `voting` (about 3,200 lines plus small helpers).
+dependency. They are enough for M1, including sidechannels. Copying internal packages is only needed
+for voting and moved to HIT-301.
 
-- [ ] Spike: does the Gitaly module resolve as a dependency? Its `replace` directives do not apply to us
-- [ ] Script that copies the packages from a pinned tag to `third_party/gitaly/` and rewrites imports
-- [ ] Keep MIT and Apache-2.0 notices
-- [ ] CI check: copied files match the pinned tag, nothing comes from `ee/`
+- [x] Gitaly's module resolves as a dependency
+- [x] `make licences`: nothing from `ee/` is used
 
-**Done when** a version bump is one command and any manual edit of copied code fails CI.
-**Needs** HIT-001.
+**Done when** a version bump is one command. **Needs** HIT-001.
 
 ### HIT-003 RPC catalogue and compatibility guard
 
 Decide for every RPC how hit handles it, and notice when GitLab adds one.
 
-- [ ] Generate a catalogue from the protobuf annotations: read, write or maintenance, target repository,
-      second repository, votes or not, special handling or not
-- [ ] CI fails if a supported version has an RPC without a classification
-- [ ] At startup, compare with the connected Gitaly through gRPC reflection. Unknown write RPCs are
-      rejected and logged, never passed to a single copy
-- [ ] Check that the Gitaly image's bundled Git supports the `preparing` hook phase
-- [ ] Remove the feature flags `new_repo_mvcc_backend` and `mvcc_migration` from requests until hit
-      supports that storage format
+- [x] Catalogue in `internal/rpc`, built from the protobuf annotations and an explicit list of all writes
+- [x] The tests fail if an RPC is not classified. `make compat` runs them for the supported versions
+- [x] `make compat` checks that the Git in GitLab's image supports the `preparing` hook phase
 
 **Done when** the catalogue covers all supported versions and a made-up RPC breaks the build.
 **Needs** HIT-002.
@@ -206,6 +201,10 @@ wrong token is rejected. **Needs** HIT-001.
 - [ ] Rewrite the storage name in requests, including the second repository of pool RPCs
 - [ ] Rewrite it back in responses that contain one
 - [ ] Pass metadata, deadlines, cancellation and error details through unchanged
+- [ ] Reject RPCs that the catalogue rejects or does not know. At startup, warn if the connected Gitaly
+      offers RPCs that hit does not know (gRPC reflection)
+- [ ] Remove the feature flags `new_repo_mvcc_backend` and `mvcc_migration` from requests until hit
+      supports that storage format
 
 **Done when** a recorded request and response are identical with and without hit, apart from the
 storage name. **Needs** HIT-003, HIT-101.
@@ -341,6 +340,7 @@ Turn [the write path](#architecture-in-brief) into an exact specification (archi
 
 ### HIT-301 Transaction coordinator
 
+- [ ] Copy Gitaly's internal `backchannel` and `sidechannel` packages with a script, keep their licence
 - [ ] Voting service on the connection that Gitaly opens back to hit
 - [ ] Rule: all current copies must agree, at least 2 must take part
 - [ ] `preparing`, `prepared`, `committed` and `synchronized` phases, stop and cancel
@@ -353,7 +353,8 @@ Turn [the write path](#architecture-in-brief) into an exact specification (archi
 
 - [ ] Duplicate the request stream to all current copies, with limits for a slow copy
 - [ ] The answer comes from the primary. Errors of other copies never reach the client
-- [ ] Custom and server hooks run only on the primary
+- [ ] Exactly one copy is marked as primary. Only it runs hooks and reports the push to GitLab
+- [ ] Never send a write to several copies without transaction metadata: each would report the push
 
 **Done when** all voting write RPCs produce identical refs on 3 copies. **Needs** HIT-301.
 
@@ -392,9 +393,14 @@ deleting a pool takes no part in voting.
 Gitaly holds back the notification to GitLab until the coordinator allows it. Without the signal, a
 pipeline could read a commit from a copy that does not have it yet.
 
+- [ ] Turn on the feature flag `praefect_post_receive_signal` in requests to the nodes, it is off by default
 - [ ] Send `SignalPostReceiveReady` after at least 2 copies confirmed, with the failure flag otherwise
+- [ ] Count the notifications at a fake GitLab API: exactly 1 per push, also with 3 copies, and never 2
+      under faults
+- [ ] If the primary dies after the commit but before the report, GitLab hears nothing. Repeating the push
+      does not help, because Git finds nothing new. Decide whether hit reports it from the journal
 
-**Done when** a pipeline started by a push always finds its commit. **Needs** HIT-303.
+**Done when** a push starts exactly one pipeline, and that pipeline always finds its commit. **Needs** HIT-303.
 
 ### HIT-307 Mark copies as outdated
 
