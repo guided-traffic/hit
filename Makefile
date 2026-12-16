@@ -1,7 +1,6 @@
 VERSION ?= $(shell git describe --tags --always --dirty)
 IMAGE   ?= hit:$(VERSION)
 
-# renovate: datasource=go depName=github.com/golangci/golangci-lint/v2
 GOLANGCI_LINT_VERSION := v2.16.0
 
 .PHONY: build test lint image

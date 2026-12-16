@@ -49,6 +49,7 @@ All decided on 2026-12-16.
 | Platform for 1.0 | Kubernetes with the official GitLab Helm chart, Community and Enterprise Edition |
 | Default backup interval | 15 minutes, configurable |
 | Acceptance numbers | As written in the tickets. If measurements show that one is unrealistic, it is raised and decided, not changed silently |
+| CI and dependency automation | **Not decided.** Nothing runs on GitHub until the maintainer approves it. Where a ticket says CI, it means a check that can be run locally |
 | Licence | Apache-2.0 for hit. Code from `ee/` and from GitLab's Gitway proxy is off limits |
 
 ## Architecture in brief
@@ -150,10 +151,9 @@ Set up a repository that builds, tests and ships an image.
 
 - [ ] Go module, `cmd/hit`, configuration loading with validation
 - [ ] Makefile targets: `build`, `test`, `lint`, `image`
-- [ ] GitHub Actions for pull requests, Renovate for dependencies
 - [ ] Minimal container image that runs as non-root with a read-only root file system
 
-**Done when** CI is green and the image starts and reports its version.
+**Done when** all targets pass locally and the image starts and reports its version.
 
 ### HIT-002 Pin and import upstream code
 
